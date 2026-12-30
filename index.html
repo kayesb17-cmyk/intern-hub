@@ -1,9 +1,10 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Intern Hub</title>
-<style>body{margin:0;font:17px/1.5 system-ui,sans-serif;background:#eef2f2;color:#14211f;text-align:center}main{max-width:420px;margin:auto;padding:80px 20px}h1{color:#0b6b5d}button{font:inherit;background:#0b6b5d;color:#fff;border:0;border-radius:24px;padding:12px 22px}#msg{color:#a32020;font-size:14px}</style></head>
-<body><main><h1>Intern Hub</h1><p id="who">Know the department. Hand over safely.</p><button id="btn" disabled>Loading…</button><p id="msg"></p></main>
+<style>body{margin:0;font:17px/1.5 system-ui,sans-serif;background:#eef2f2;color:#14211f;text-align:center}main{max-width:420px;margin:auto;padding:30px 20px}h1{color:#0b6b5d}button{font:inherit;background:#0b6b5d;color:#fff;border:0;border-radius:24px;padding:12px 22px}form{text-align:left;margin:0 0 24px}input,select{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:4px 0 12px;border:1px solid #bccccc;border-radius:10px;background:#fff;color:#14211f}#msg{color:#a32020;font-size:14px}</style></head>
+<body><main><h1>Intern Hub</h1><p id="who">Know the department. Hand over safely.</p><form id="f" hidden><label>Name<input id="name" required maxlength="60"></label><label>Medical college hospital<input id="hospital" required maxlength="100"></label><label>Current department<select id="dept" required><option value="">Choose</option><option>Medicine</option><option>Surgery</option><option>Gynae and Obs</option><option>Other</option></select></label><button>Save profile</button></form><button id="btn" disabled>Loading…</button><p id="msg"></p></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const app = initializeApp({
   apiKey: "AIzaSyCmHMViv5KvY3UdCdc_o6I_63IquZjp8x0",
   authDomain: "intern-hub-973de.firebaseapp.com",
@@ -13,14 +14,31 @@ const app = initializeApp({
   appId: "1:743296613432:web:2083c5e1fd0c06b5ac3acd"
 });
 const auth = getAuth(app), btn = document.getElementById("btn"), who = document.getElementById("who"), msg = document.getElementById("msg");
-onAuthStateChanged(auth, user => {
+const db = getFirestore(app), f = document.getElementById("f"), el = id => document.getElementById(id);
+onAuthStateChanged(auth, async user => {
+  f.hidden = true; f.reset(); msg.textContent = "";
   btn.disabled = false;
   btn.textContent = user ? "Sign out" : "Sign in with Google";
   who.textContent = user ? "Welcome, " + (user.displayName || "Intern") + "!" : "Know the department. Hand over safely.";
+  if (!user) return;
+  try {
+    const d = (await getDoc(doc(db, "users", user.uid))).data() || {};
+    el("name").value = d.name || user.displayName || "";
+    el("hospital").value = d.hospital || "";
+    el("dept").value = d.department || "";
+    f.hidden = false;
+  } catch (e) { msg.textContent = "Could not load profile: " + e.code; }
 });
+f.onsubmit = async e => {
+  e.preventDefault(); msg.textContent = "Saving…";
+  try {
+    await setDoc(doc(db, "users", auth.currentUser.uid), { name: el("name").value.trim(), hospital: el("hospital").value.trim(), department: el("dept").value }, { merge: true });
+    msg.textContent = "Profile saved ✓";
+  } catch (err) { msg.textContent = "Not saved: " + err.code; }
+};
 btn.onclick = async () => {
   msg.textContent = "";
   try { auth.currentUser ? await signOut(auth) : await signInWithPopup(auth, new GoogleAuthProvider()); }
   catch (e) { msg.textContent = "Sign-in problem: " + e.code; }
 };
-</script></body></html> 
+</script></body></html>
