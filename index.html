@@ -1,0 +1,26 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Intern Hub</title>
+<style>body{margin:0;font:17px/1.5 system-ui,sans-serif;background:#eef2f2;color:#14211f;text-align:center}main{max-width:420px;margin:auto;padding:80px 20px}h1{color:#0b6b5d}button{font:inherit;background:#0b6b5d;color:#fff;border:0;border-radius:24px;padding:12px 22px}#msg{color:#a32020;font-size:14px}</style></head>
+<body><main><h1>Intern Hub</h1><p id="who">Know the department. Hand over safely.</p><button id="btn" disabled>Loading…</button><p id="msg"></p></main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+const app = initializeApp({
+  apiKey: "AIzaSyCmHMViv5KvY3UdCdc_o6I_63IquZjp8x0",
+  authDomain: "intern-hub-973de.firebaseapp.com",
+  projectId: "intern-hub-973de",
+  storageBucket: "intern-hub-973de.firebasestorage.app",
+  messagingSenderId: "743296613432",
+  appId: "1:743296613432:web:2083c5e1fd0c06b5ac3acd"
+});
+const auth = getAuth(app), btn = document.getElementById("btn"), who = document.getElementById("who"), msg = document.getElementById("msg");
+onAuthStateChanged(auth, user => {
+  btn.disabled = false;
+  btn.textContent = user ? "Sign out" : "Sign in with Google";
+  who.textContent = user ? "Welcome, " + (user.displayName || "Intern") + "!" : "Know the department. Hand over safely.";
+});
+btn.onclick = async () => {
+  msg.textContent = "";
+  try { auth.currentUser ? await signOut(auth) : await signInWithPopup(auth, new GoogleAuthProvider()); }
+  catch (e) { msg.textContent = "Sign-in problem: " + e.code; }
+};
+</script></body></html>
