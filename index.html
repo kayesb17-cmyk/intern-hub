@@ -1,75 +1,235 @@
 <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Intern Hub</title>
-<style>body{margin:0;font:17px/1.5 system-ui,sans-serif;background:#eef2f2;color:#14211f;text-align:center}main{max-width:420px;margin:auto;padding:30px 20px}h1{color:#0b6b5d}button{font:inherit;background:#0b6b5d;color:#fff;border:0;border-radius:24px;padding:12px 22px}form{text-align:left;margin:0 0 24px}input,select{box-sizing:border-box;width:100%;font:inherit;padding:10px;margin:4px 0 12px;border:1px solid #bccccc;border-radius:10px;background:#fff;color:#14211f}#chat{text-align:left}#list{height:55vh;overflow:auto;background:#efe9e0;border-radius:10px;padding:8px}.b{background:#fff;border-radius:10px;padding:6px 10px;margin:6px 0;width:fit-content;max-width:80%;overflow-wrap:anywhere;white-space:pre-wrap}.mine{margin-left:auto;background:#d8f5c8}.b small{display:block;color:#5b6d6a}[hidden]{display:none!important}#msg{color:#a32020;font-size:14px}</style></head>
-<body><main><h1>Intern Hub</h1><p id="who">Know the department. Hand over safely.</p><form id="f" hidden><label>Name<input id="name" required maxlength="60"></label><label>Medical college hospital<input id="hospital" required maxlength="100" pattern="[^/]+"></label><label>Current department<select id="dept" required><option value="">Choose</option><option>Medicine</option><option>Surgery</option><option>Gynae and Obs</option><option>Other</option></select></label><button>Save profile</button></form><button id="go" type="button" hidden>Open department chat</button><section id="chat" hidden><button id="back" type="button">‹ Back</button><p id="room"></p><div id="list"></div><form id="send"><input id="text" placeholder="Message (no patient names)" maxlength="1000" autocomplete="off"><button>Send</button></form></section><p></p><button id="btn" disabled>Loading…</button><p id="msg"></p></main>
+<style>*{box-sizing:border-box}body{margin:0;font:16px/1.4 system-ui,sans-serif;background:#eef2f2;color:#14211f}
+main{max-width:480px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#fff}
+header{background:#0b6b5d;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center}header b{flex:1;font-size:19px}
+button{font:inherit;background:#0b6b5d;color:#fff;border:0;border-radius:20px;padding:9px 16px}header button{background:#ffffff33;padding:6px 12px}
+input{font:inherit;width:100%;padding:10px;border:1px solid #bccccc;border-radius:10px}
+#body{flex:1;overflow:auto}.pad{padding:12px}.row{display:flex;gap:6px;padding:8px}
+.item{display:block;width:100%;text-align:left;background:#fff;color:#14211f;border-radius:0;border-bottom:1px solid #e3eaea;padding:12px 14px}.item small{display:block;color:#5b6d6a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.b{background:#fff;border-radius:10px;padding:6px 10px;margin:6px;width:fit-content;max-width:80%;overflow-wrap:anywhere;white-space:pre-wrap}.mine{margin-left:auto;background:#d8f5c8}.ho{background:#fff3d6;border-left:4px solid #d98c00}.b small{display:block;color:#5b6d6a}
+nav{display:flex;border-top:1px solid #dde6e6}nav button,.tabs button{flex:1;background:#fff;color:#14211f;border-radius:0}nav button.on,.tabs button.on{color:#0b6b5d;font-weight:700;box-shadow:inset 0 3px #0b6b5d}.tabs{display:flex}.card{border:1px solid #dde6e6;border-radius:12px;padding:10px;margin:10px;white-space:pre-wrap;overflow-wrap:anywhere}.card img{width:100%;border-radius:8px}.card small{display:block;color:#5b6d6a}textarea{font:inherit;width:100%;padding:10px;border:1px solid #bccccc;border-radius:10px}.sm{font-size:13px;padding:5px 10px;margin:4px 4px 0 0}.pad>*{margin-bottom:8px}#note{color:#a32020;font-size:14px;padding:0 12px}#pop{background:#14211f;color:#fff;padding:12px;white-space:pre-wrap}[hidden]{display:none!important}</style></head>
+<body><main><header><button id="back" hidden>‹</button><b id="title">Intern Hub</b><button id="act" hidden></button></header><div id="pop" hidden></div><div id="body"></div><div id="note"></div><div id="foot"></div><nav id="nav" hidden></nav></main>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, collection, addDoc, query, orderBy, limitToLast, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
-const app = initializeApp({
-  apiKey: "AIzaSyCmHMViv5KvY3UdCdc_o6I_63IquZjp8x0",
-  authDomain: "intern-hub-973de.firebaseapp.com",
-  projectId: "intern-hub-973de",
-  storageBucket: "intern-hub-973de.firebasestorage.app",
-  messagingSenderId: "743296613432",
-  appId: "1:743296613432:web:2083c5e1fd0c06b5ac3acd"
-});
-const auth = getAuth(app), btn = document.getElementById("btn"), who = document.getElementById("who"), msg = document.getElementById("msg");
-const db = getFirestore(app), f = document.getElementById("f"), el = id => document.getElementById(id);
-onAuthStateChanged(auth, async user => {
-  closeChat(); btn.hidden = false; profile = null; go.hidden = true; f.hidden = true; f.reset(); msg.textContent = "";
-  btn.disabled = false;
-  btn.textContent = user ? "Sign out" : "Sign in with Google";
-  who.textContent = user ? "Welcome, " + (user.displayName || "Intern") + "!" : "Know the department. Hand over safely.";
-  if (!user) return;
-  try {
-    const d = (await getDoc(doc(db, "users", user.uid))).data() || {};
-    el("name").value = d.name || user.displayName || "";
-    el("hospital").value = d.hospital || "";
-    el("dept").value = d.department || "";
-    f.hidden = false;
-    if (d.hospital && d.department) { profile = d; go.hidden = false; }
-  } catch (e) { msg.textContent = "Could not load profile: " + e.code; }
-});
-let profile = null, stop = null, roomId = "";
-const go = el("go"), chat = el("chat"), list = el("list");
-function closeChat() { if (stop) stop(); stop = null; chat.hidden = true; list.textContent = ""; }
-go.onclick = () => {
-  closeChat(); msg.textContent = ""; f.hidden = go.hidden = btn.hidden = true; chat.hidden = false;
-  roomId = profile.hospital + "__" + profile.department;
-  el("room").textContent = profile.department + " · " + profile.hospital;
-  stop = onSnapshot(query(collection(db, "rooms", roomId, "messages"), orderBy("at"), limitToLast(50)), snap => {
-    list.textContent = "";
-    snap.forEach(m => {
-      const d = m.data(), box = document.createElement("div"), who = document.createElement("small");
-      box.className = "b" + (d.uid === auth.currentUser.uid ? " mine" : "");
-      who.textContent = d.name;
-      box.append(who, d.text);
-      list.append(box);
+import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
+import { getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limitToLast, limit, onSnapshot, serverTimestamp, arrayUnion, writeBatch, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+const app = initializeApp({ apiKey: "AIzaSyCmHMViv5KvY3UdCdc_o6I_63IquZjp8x0", authDomain: "intern-hub-973de.firebaseapp.com", projectId: "intern-hub-973de", appId: "1:743296613432:web:2083c5e1fd0c06b5ac3acd" });
+const auth = getAuth(app), db = getFirestore(app);
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const say = t => $("note").textContent = t || "";
+const fail = e => say("Problem: " + (e.code || e.message));
+let newName = "", me = null, chats = [], stopChats = null, stopMsgs = null, openId = null, view = "home", first = true, tab = "Groups", sub = "Reviews", stops = [], specialists = new Set();
+
+function screen(v, title, action, onAction) {
+  view = v; say(); if (stopMsgs) stopMsgs(); stopMsgs = null; openId = null;
+  stops.forEach(x => x()); stops = []; $("nav").hidden = v !== "home";
+  $("title").textContent = title; $("back").hidden = v === "home" || v === "login";
+  $("act").hidden = !action; $("act").textContent = action || ""; $("act").onclick = onAction || null;
+  $("body").textContent = ""; $("foot").textContent = "";
+}
+const chatName = c => c.group ? c.name : Object.entries(c.names).filter(([u]) => u !== me.uid).map(([, n]) => n)[0] || "Chat";
+
+function home() {
+  screen("home", "Intern Hub", "Sign out", () => signOut(auth));
+  $("nav").replaceChildren(...["Groups", "Chats", "Explore"].map(t => el("button", { textContent: t, className: t === tab ? "on" : "", onclick: () => { tab = t; home(); } })));
+  if (tab === "Explore") return explore();
+  const group = tab === "Groups";
+  $("body").append(el("div", { className: "row" }, el("button", { textContent: group ? "+ New group" : "+ New chat", onclick: () => form(group) })), el("div", { id: "list" }));
+  drawList();
+}
+function drawList() {
+  if (view !== "home" || tab === "Explore") return;
+  const mine = chats.filter(c => c.group === (tab === "Groups"));
+  $("list").replaceChildren(...mine.map(c => el("button", { className: "item", onclick: () => openChat(c.id) },
+    el("b", { textContent: chatName(c) }), el("small", { textContent: c.last || "No messages yet" }))));
+  if (!mine.length) $("list").append(el("p", { className: "pad", textContent: tab === "Groups" ? "No groups yet. Create one and add friends by email." : "No chats yet. Add a friend by email after they sign up." }));
+}
+const KIND = {
+  Reviews: { col: "reviews", add: "+ Write review", title: "Hospital and department", text: "Your experience. No names of doctors, staff or patients.", photo: true, check: "My photo shows no face, patient or document. I know the app owner can trace posts if abused." },
+  Jobs: { col: "jobs", add: "+ Post a job", title: "Position and place", text: "Details, deadline, how to apply", photo: false, check: "This vacancy is genuine and asks applicants for no fee." },
+  ECG: { col: "ecgs", add: "+ Upload ECG", title: "Age group, sex, main complaint", text: "History, vitals and your question", photo: true, check: "I removed patient name, ID and date, and I have permission to share." }
+};
+function explore() {
+  $("body").append(el("div", { className: "tabs" }, ...Object.keys(KIND).map(k => el("button", { textContent: k === "ECG" ? "ECG Corner" : k, className: k === sub ? "on" : "", onclick: () => { sub = k; home(); } }))));
+  if (sub === "ECG") $("body").append(el("p", { className: "card", textContent: "Comments are advice, not diagnosis. For chest pain or an unstable patient, call your on-site senior now. Do not wait for replies." }));
+  const k = KIND[sub], list = el("div");
+  $("body").append(el("div", { className: "row" }, el("button", { textContent: k.add, onclick: () => compose(sub) })), list);
+  const cards = new Map();
+  stops.push(onSnapshot(query(collection(db, k.col), orderBy("at", "desc"), limit(20)), snap => {
+    snap.docChanges().forEach(ch => {
+      if (ch.type === "removed") { cards.get(ch.doc.id)?.remove(); cards.delete(ch.doc.id); }
+      else if (!cards.has(ch.doc.id)) { const c = card(k.col, ch.doc.id, ch.doc.data()); cards.set(ch.doc.id, c); list.insertBefore(c, list.children[ch.newIndex] || null); }
     });
-    list.scrollTop = list.scrollHeight;
-  }, e => { msg.textContent = "Chat problem: " + e.code; });
-};
-el("back").onclick = () => { closeChat(); msg.textContent = ""; f.hidden = go.hidden = btn.hidden = false; };
-el("send").onsubmit = async e => {
-  e.preventDefault();
-  const text = el("text").value.trim();
-  if (!text) return;
-  el("text").value = "";
-  try { await addDoc(collection(db, "rooms", roomId, "messages"), { uid: auth.currentUser.uid, name: profile.name, text, at: serverTimestamp() }); }
-  catch (err) { el("text").value = text; msg.textContent = "Not sent: " + err.code; }
-};
-f.onsubmit = async e => {
-  e.preventDefault(); msg.textContent = "Saving…";
+  }, fail));
+}
+function compose(kind) {
+  const k = KIND[kind];
+  screen("post", k.add.slice(2));
+  const title = el("input", { placeholder: k.title, maxLength: 120, required: true });
+  const text = el("textarea", { placeholder: k.text, rows: 5, maxLength: 3000, required: true });
+  const file = el("input", { type: "file", accept: "image/*", required: kind === "ECG", hidden: !k.photo });
+  const ok = el("input", { type: "checkbox", required: true }); ok.style.width = "auto";
+  const send = el("button", { textContent: "Post" });
+  const f = el("form", { className: "pad" }, title, text, file, el("label", {}, ok, " " + k.check), el("br"), send);
+  f.onsubmit = async e => {
+    e.preventDefault(); send.disabled = true; say("Posting…");
+    try {
+      const data = { title: title.value.trim(), text: text.value.trim(), photo: k.photo && file.files[0] ? await shrink(file.files[0]) : "", at: serverTimestamp() };
+      const ref = doc(collection(db, k.col));
+      if (kind === "Reviews") {
+        const batch = writeBatch(db); batch.set(ref, data); batch.set(doc(db, "reviewOwners", ref.id), { uid: me.uid }); await batch.commit();
+      } else await setDoc(ref, { ...data, uid: me.uid, name: me.name });
+      sub = kind; home();
+    } catch (err) { send.disabled = false; fail(err); }
+  };
+  $("body").append(f);
+}
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  let side = 2000, quality = 0.85, out;
+  do {
+    const scale = Math.min(1, side / Math.max(img.width, img.height));
+    const c = el("canvas", { width: Math.round(img.width * scale), height: Math.round(img.height * scale) });
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    out = c.toDataURL("image/jpeg", quality);
+    side = Math.round(side * 0.85); quality = Math.max(0.6, quality - 0.05);
+  } while (out.length > 700000);
+  return out;
+}
+function card(col, id, p) {
+  const comments = el("div"), box = el("div", { className: "card" }, el("b", { textContent: p.title }),
+    el("small", { textContent: p.name || "Anonymous" }), el("div", { textContent: p.text }));
+  if (p.photo && p.photo.startsWith("data:image/jpeg;base64,")) box.append(el("img", { src: p.photo, alt: p.title }));
+  const report = path => async () => { try { await addDoc(collection(db, "reports"), { path, uid: me.uid, at: serverTimestamp() }); say("Reported. Thank you."); } catch (err) { fail(err); } };
+  let opened = false;
+  box.append(el("button", { className: "sm", textContent: "Comments", onclick: () => {
+    if (opened) return; opened = true;
+    const list = el("div"), input = el("input", { placeholder: "Write a comment", maxLength: 1000, required: true });
+    const f = el("form", {}, input, el("button", { className: "sm", textContent: "Comment" }));
+    f.onsubmit = async e => { e.preventDefault(); const text = input.value.trim(); if (!text) return; input.value = "";
+      try { await addDoc(collection(db, col, id, "comments"), { uid: me.uid, name: me.name, text, at: serverTimestamp() }); } catch (err) { input.value = text; fail(err); } };
+    comments.append(list, f);
+    stops.push(onSnapshot(query(collection(db, col, id, "comments"), orderBy("at"), limitToLast(50)), snap => {
+      list.replaceChildren(...snap.docs.map(d => { const c = d.data(); return el("div", { className: "b" },
+        el("small", { textContent: c.name + (specialists.has(c.uid) ? " ✅ Verified specialist" : "") }), c.text); }));
+    }, fail));
+  } }), el("button", { className: "sm", textContent: "Report", onclick: report(col + "/" + id) }));
+  if (p.uid === me.uid) box.append(el("button", { className: "sm", textContent: "Delete", onclick: () => { if (confirm("Delete this post?")) deleteDoc(doc(db, col, id)).catch(fail); } }));
+  box.append(comments);
+  return box;
+}
+async function find(email) {
+  const s = await getDoc(doc(db, "usersByEmail", email.trim().toLowerCase()));
+  if (!s.exists()) throw new Error(email + " has not signed in to Intern Hub yet");
+  return s.data();
+}
+function form(group) {
+  screen("form", group ? "New group" : "New chat");
+  const name = el("input", { placeholder: "Group name", maxLength: 60, hidden: !group, required: group });
+  const emails = el("input", { placeholder: group ? "Gmail addresses, separated by commas" : "Friend's Gmail address", required: true, autocapitalize: "none" });
+  const f = el("form", { className: "pad" }, name, el("p"), emails, el("p"), el("button", { textContent: group ? "Create group" : "Start chat" }));
+  f.onsubmit = async e => {
+    e.preventDefault(); say("Please wait…");
+    try {
+      const people = await Promise.all(emails.value.split(",").map(x => x.trim()).filter(Boolean).map(find));
+      const others = people.filter(p => p.uid !== me.uid);
+      if (!others.length) return say("Add someone other than yourself.");
+      const names = { [me.uid]: me.name }; others.forEach(p => names[p.uid] = p.name);
+      let id;
+      if (group) {
+        id = (await addDoc(collection(db, "chats"), { group: true, name: name.value.trim(), admin: me.uid, members: Object.keys(names), names, last: "", lastBy: me.uid, updatedAt: serverTimestamp() })).id;
+      } else {
+        const members = [me.uid, others[0].uid].sort(); id = members.join("_");
+        const ref = doc(db, "chats", id);
+        if (!(await getDoc(ref)).exists()) await setDoc(ref, { group: false, name: "", admin: me.uid, members, names: { [me.uid]: me.name, [others[0].uid]: others[0].name }, last: "", lastBy: me.uid, updatedAt: serverTimestamp() });
+      }
+      openChat(id);
+    } catch (err) { fail(err); }
+  };
+  $("body").append(f);
+}
+function openChat(id) {
+  const c = chats.find(x => x.id === id);
+  if (!c) return setTimeout(() => openChat(id), 300);
+  const canAdd = c.group && c.admin === me.uid;
+  screen("chat", chatName(c), canAdd ? "+ Add" : "", async () => {
+    const email = prompt("Gmail address to add");
+    if (!email) return;
+    try { const p = await find(email); await updateDoc(doc(db, "chats", id), { members: arrayUnion(p.uid), ["names." + p.uid]: p.name }); say(p.name + " added"); }
+    catch (err) { fail(err); }
+  });
+  openId = id;
+  const input = el("input", { placeholder: "Message (no patient names)", maxLength: 1000, autocomplete: "off" });
+  let handover = false;
+  const toggle = el("button", { type: "button", textContent: "📋", title: "Handover note", onclick: () => { handover = !handover; toggle.style.background = handover ? "#d98c00" : ""; input.placeholder = handover ? "Handover: use bed numbers only" : "Message (no patient names)"; } });
+  const f = el("form", { className: "row" }, ...(c.group ? [toggle] : []), input, el("button", { textContent: "Send" }));
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const text = input.value.trim(), ho = handover;
+    if (!text) return;
+    input.value = ""; if (ho) toggle.onclick();
+    try {
+      await addDoc(collection(db, "chats", id, "messages"), { uid: me.uid, name: me.name, text, handover: ho, at: serverTimestamp() });
+      await updateDoc(doc(db, "chats", id), { last: (ho ? "📋 " : "") + text.slice(0, 80), lastBy: me.uid, updatedAt: serverTimestamp() });
+    } catch (err) { input.value = text; fail(err); }
+  };
+  $("foot").append(f);
+  stopMsgs = onSnapshot(query(collection(db, "chats", id, "messages"), orderBy("at"), limitToLast(100)), snap => {
+    $("body").replaceChildren(...snap.docs.map(d => { const m = d.data(); return el("div", { className: "b" + (m.uid === me.uid ? " mine" : "") + (m.handover ? " ho" : "") },
+      el("small", { textContent: (m.handover ? "📋 Handover · " : "") + m.name }), m.text); }));
+    $("body").scrollTop = $("body").scrollHeight;
+  }, fail);
+}
+$("back").onclick = home;
+
+onAuthStateChanged(auth, async user => {
+  if (stopChats) stopChats(); stopChats = null; chats = []; first = true; $("pop").hidden = true;
+  if (!user) { me = null; return login(); }
+  if (!user.emailVerified) return verify(user);
+  enter(user);
+});
+function login() {
+  screen("login", "Intern Hub");
+  const name = el("input", { placeholder: "Full name (new account only)", maxLength: 60 });
+  const email = el("input", { type: "email", placeholder: "Email", required: true });
+  const pass = el("input", { type: "password", placeholder: "Password (6+ characters)", minLength: 6, required: true });
+  const f = el("form", { className: "pad" }, email, pass, el("button", { textContent: "Log in" }), el("hr"), name,
+    el("button", { type: "button", textContent: "Create account", onclick: async () => {
+      if (!name.value.trim() || !f.reportValidity()) return say("Enter email, password and your name.");
+      try { newName = name.value.trim(); const c = await createUserWithEmailAndPassword(auth, email.value, pass.value); await updateProfile(c.user, { displayName: newName }); await sendEmailVerification(c.user); say("Verification email sent. Check spam too."); } catch (e) { fail(e); }
+    } }),
+    el("button", { type: "button", className: "sm", textContent: "Forgot password", onclick: () => email.value ? sendPasswordResetEmail(auth, email.value).then(() => say("Reset email sent."), fail) : say("Type your email first.") }),
+    el("hr"), el("button", { type: "button", textContent: "Sign in with Google", onclick: () => signInWithPopup(auth, new GoogleAuthProvider()).catch(fail) }));
+  f.onsubmit = e => { e.preventDefault(); signInWithEmailAndPassword(auth, email.value, pass.value).catch(fail); };
+  $("body").append(f);
+}
+function verify(user) {
+  screen("login", "Verify your email", "Sign out", () => signOut(auth));
+  $("body").append(el("div", { className: "pad" }, el("p", { textContent: "Open the link sent to " + user.email + ", then come back." }),
+    el("button", { textContent: "I have verified", onclick: async () => { await user.reload(); if (!user.emailVerified) return say("Not verified yet."); await user.getIdToken(true); enter(user); } }),
+    el("button", { textContent: "Send again", onclick: () => sendEmailVerification(user).then(() => say("Sent."), fail) })));
+}
+async function enter(user) {
   try {
-    const p = { name: el("name").value.trim(), hospital: el("hospital").value.trim(), department: el("dept").value };
-    await setDoc(doc(db, "users", auth.currentUser.uid), p, { merge: true });
-    profile = p; go.hidden = false;
-    msg.textContent = "Profile saved ✓";
-  } catch (err) { msg.textContent = "Not saved: " + err.code; }
-};
-btn.onclick = async () => {
-  msg.textContent = "";
-  try { auth.currentUser ? await signOut(auth) : await signInWithPopup(auth, new GoogleAuthProvider()); }
-  catch (e) { msg.textContent = "Sign-in problem: " + e.code; }
-};
+    const ref = doc(db, "users", user.uid), old = (await getDoc(ref)).data();
+    me = { uid: user.uid, name: old?.name || user.displayName || newName || "Intern" };
+    await setDoc(ref, { name: me.name }, { merge: true });
+    await setDoc(doc(db, "usersByEmail", user.email.toLowerCase()), { uid: me.uid, name: me.name });
+  } catch (err) { return fail(err); }
+  stops.length = 0; home();
+  getDocs(collection(db, "specialists")).then(q => specialists = new Set(q.docs.map(d => d.id)), fail);
+  stopChats = onSnapshot(query(collection(db, "chats"), where("members", "array-contains", me.uid)), snap => {
+    if (!first) snap.docChanges().forEach(ch => {
+      const c = ch.doc.data();
+      if (ch.type === "modified" && c.lastBy !== me.uid && c.last.startsWith("📋") && !ch.doc.metadata.hasPendingWrites) {
+        $("pop").textContent = "🔔 " + chatName(c) + "\n" + c.last + "\n(tap to close)"; $("pop").hidden = false;
+      }
+    });
+    first = false;
+    chats = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAt?.seconds ?? 9e9) - (a.updatedAt?.seconds ?? 9e9));
+    drawList();
+  }, fail);
+}
+$("pop").onclick = () => $("pop").hidden = true;
 </script></body></html>
