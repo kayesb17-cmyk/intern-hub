@@ -8,13 +8,16 @@ select{font:inherit;width:100%;padding:10px;border:1px solid #bccccc;border-radi
 .item{display:block;width:100%;text-align:left;background:#fff;color:#14211f;border-radius:0;border-bottom:1px solid #e3eaea;padding:12px 14px}.item small{display:block;color:#5b6d6a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .b{background:#fff;border-radius:10px;padding:6px 10px;margin:6px;width:fit-content;max-width:80%;overflow-wrap:anywhere;white-space:pre-wrap}.mine{margin-left:auto;background:#d8f5c8}.ho{background:#fff3d6;border-left:4px solid #d98c00}.b small{display:block;color:#5b6d6a}
 nav{display:flex;border-top:1px solid #dde6e6}nav button,.tabs button{flex:1;background:#fff;color:#14211f;border-radius:0}nav button.on,.tabs button.on{color:#0b6b5d;font-weight:700;box-shadow:inset 0 3px #0b6b5d}.tabs{display:flex}.card{border:1px solid #dde6e6;border-radius:12px;padding:10px;margin:10px;white-space:pre-wrap;overflow-wrap:anywhere}.card img{width:100%;border-radius:8px}.card small{display:block;color:#5b6d6a}textarea{font:inherit;width:100%;padding:10px;border:1px solid #bccccc;border-radius:10px}.sm{font-size:13px;padding:5px 10px;margin:4px 4px 0 0}.pad>*{margin-bottom:8px}#note{color:#a32020;font-size:14px;padding:0 12px}#pop{background:#14211f;color:#fff;padding:12px;white-space:pre-wrap}[hidden]{display:none!important}</style></head>
-<body><main><header><button id="back" hidden>‹</button><b id="title">Intern Hub</b><button id="act" hidden></button></header><div id="pop" hidden></div><div id="body"></div><div id="note"></div><div id="foot"></div><nav id="nav" hidden></nav></main>
+<body><main><header><button id="back" hidden>‹</button><b id="title">Intern Hub</b><button id="act" hidden></button></header><div id="pop" hidden></div><div id="body"><p class="pad">Loading…</p></div><div id="note"></div><div id="foot"></div><nav id="nav" hidden></nav></main>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});</script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, updateProfile, sendEmailVerification, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
-import { getFirestore, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limitToLast, limit, onSnapshot, serverTimestamp, arrayUnion, writeBatch, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
+import { getDocFromCache, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, terminate, clearIndexedDbPersistence, doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, orderBy, limitToLast, limit, onSnapshot, serverTimestamp, arrayUnion, writeBatch, deleteDoc, getDocs } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 const app = initializeApp({ apiKey: "AIzaSyCmHMViv5KvY3UdCdc_o6I_63IquZjp8x0", authDomain: "intern-hub-973de.firebaseapp.com", projectId: "intern-hub-973de", appId: "1:743296613432:web:2083c5e1fd0c06b5ac3acd" });
-const auth = getAuth(app), db = getFirestore(app);
+const auth = getAuth(app), db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+// clear the on-phone copy on sign out, so a shared phone keeps no chats
+const logout = async () => { try { await signOut(auth); await terminate(db); await clearIndexedDbPersistence(db); } catch {} location.reload(); };
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const say = t => $("note").textContent = t || "";
@@ -31,7 +34,7 @@ function screen(v, title, action, onAction) {
 const chatName = c => c.group ? c.name : Object.entries(c.names).filter(([u]) => u !== me.uid).map(([, n]) => n)[0] || "Chat";
 
 function home() {
-  screen("home", "Intern Hub", "Sign out", () => signOut(auth));
+  screen("home", "Intern Hub", "Sign out", logout);
   $("nav").replaceChildren(...["Groups", "Chats", "Explore"].map(t => el("button", { textContent: t, className: t === tab ? "on" : "", onclick: () => { tab = t; home(); } })));
   if (tab === "Explore") return explore();
   const group = tab === "Groups";
@@ -100,7 +103,7 @@ function explore() {
   let want = {};
   const show = c => c.hidden = !["district", "hospital", "department"].every(x => !want[x] || c.dataset[x] === want[x]);
   if (sub === "Reviews") list.before(el("div", { className: "pad" }, ...picker(false, v => { want = v; cards.forEach(show); }).nodes));
-  stops.push(onSnapshot(query(collection(db, k.col), orderBy("at", "desc"), limit(100)), snap => {
+  stops.push(onSnapshot(query(collection(db, k.col), orderBy("at", "desc"), limit(sub === "ECG" ? 10 : 30)), snap => {
     snap.docChanges().forEach(ch => {
       if (ch.type === "removed") { cards.get(ch.doc.id)?.remove(); cards.delete(ch.doc.id); }
       else if (!cards.has(ch.doc.id)) { const c = card(k.col, ch.doc.id, ch.doc.data()); const p = ch.doc.data(); Object.assign(c.dataset, { district: p.district || "", hospital: p.hospital || "", department: p.department || "" }); show(c); cards.set(ch.doc.id, c); list.insertBefore(c, list.children[ch.newIndex] || null); }
@@ -121,7 +124,7 @@ function compose(kind) {
   f.onsubmit = async e => {
     e.preventDefault(); send.disabled = true; say("Posting…");
     try {
-      const data = { title: title.value.trim(), text: text.value.trim(), photo: k.photo && file.files[0] ? await shrink(file.files[0]) : "", at: serverTimestamp() };
+      const data = { title: title.value.trim(), text: text.value.trim(), photo: k.photo && file.files[0] ? await shrink(file.files[0], kind === "ECG" ? 700000 : 200000) : "", at: serverTimestamp() };
       if (where_) { const w = where_.value(); Object.assign(data, w, { title: w.hospital + " · " + w.department }); data.title = data.title.slice(0, 120); }
       const ref = doc(collection(db, k.col));
       if (kind === "Reviews") {
@@ -132,7 +135,7 @@ function compose(kind) {
   };
   $("body").append(f);
 }
-async function shrink(file) {
+async function shrink(file, max) {
   const img = await createImageBitmap(file);
   let side = 2000, quality = 0.85, out;
   do {
@@ -141,13 +144,13 @@ async function shrink(file) {
     c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     out = c.toDataURL("image/jpeg", quality);
     side = Math.round(side * 0.85); quality = Math.max(0.6, quality - 0.05);
-  } while (out.length > 700000);
+  } while (out.length > max);
   return out;
 }
 function card(col, id, p) {
   const comments = el("div"), box = el("div", { className: "card" }, el("b", { textContent: p.title }),
     col === "jobs" && p.uid !== me.uid ? el("button", { className: "sm", textContent: "💬 " + p.name, onclick: () => direct(p.uid, p.name) }) : el("small", { textContent: p.name || "Anonymous" }), el("div", { textContent: p.text }));
-  if (p.photo && p.photo.startsWith("data:image/jpeg;base64,")) box.append(el("img", { src: p.photo, alt: p.title }));
+  if (p.photo && p.photo.startsWith("data:image/jpeg;base64,")) box.append(el("img", { src: p.photo, alt: p.title, loading: "lazy", decoding: "async" }));
   const report = path => async () => { try { await addDoc(collection(db, "reports"), { path, uid: me.uid, at: serverTimestamp() }); say("Reported. Thank you."); } catch (err) { fail(err); } };
   let opened = false;
   box.append(el("button", { className: "sm", textContent: "Comments", onclick: () => {
@@ -299,17 +302,17 @@ function login() {
   $("body").append(f);
 }
 function verify(user) {
-  screen("login", "Verify your email", "Sign out", () => signOut(auth));
+  screen("login", "Verify your email", "Sign out", logout);
   $("body").append(el("div", { className: "pad" }, el("p", { textContent: "Open the link sent to " + user.email + ", then come back." }),
     el("button", { textContent: "I have verified", onclick: async () => { await user.reload(); if (!user.emailVerified) return say("Not verified yet."); await user.getIdToken(true); enter(user); } }),
     el("button", { textContent: "Send again", onclick: () => sendEmailVerification(user).then(() => say("Sent."), fail) })));
 }
 async function enter(user) {
   try {
-    const ref = doc(db, "users", user.uid), old = (await getDoc(ref)).data();
+    const ref = doc(db, "users", user.uid), old = (await getDocFromCache(ref).catch(() => getDoc(ref))).data();
     me = { uid: user.uid, email: user.email, name: old?.name || user.displayName || newName || "Intern" };
-    await setDoc(ref, { name: me.name }, { merge: true });
-    await setDoc(doc(db, "usersByEmail", user.email.toLowerCase()), { uid: me.uid, name: me.name });
+    const writes = [setDoc(ref, { name: me.name }, { merge: true }), setDoc(doc(db, "usersByEmail", user.email.toLowerCase()), { uid: me.uid, name: me.name })];
+    if (old) Promise.all(writes).catch(fail); else await Promise.all(writes);
   } catch (err) { return fail(err); }
   stops.length = 0; home();
   getDocs(collection(db, "specialists")).then(q => specialists = new Set(q.docs.map(d => d.id)), fail);
