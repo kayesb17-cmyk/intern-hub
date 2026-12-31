@@ -3,7 +3,7 @@
 main{max-width:480px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#fff}
 header{background:#0b6b5d;color:#fff;padding:10px 14px;display:flex;gap:10px;align-items:center}header b{flex:1;font-size:19px}
 button{font:inherit;background:#0b6b5d;color:#fff;border:0;border-radius:20px;padding:9px 16px}header button{background:#ffffff33;padding:6px 12px}
-input{font:inherit;width:100%;padding:10px;border:1px solid #bccccc;border-radius:10px}
+select{font:inherit;width:100%;padding:10px;border:1px solid #bccccc;border-radius:10px;background:#fff;color:#14211f}input{font:inherit;width:100%;padding:10px;border:1px solid #bccccc;border-radius:10px}
 #body{flex:1;overflow:auto}.pad{padding:12px}.row{display:flex;gap:6px;padding:8px}
 .item{display:block;width:100%;text-align:left;background:#fff;color:#14211f;border-radius:0;border-bottom:1px solid #e3eaea;padding:12px 14px}.item small{display:block;color:#5b6d6a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .b{background:#fff;border-radius:10px;padding:6px 10px;margin:6px;width:fit-content;max-width:80%;overflow-wrap:anywhere;white-space:pre-wrap}.mine{margin-left:auto;background:#d8f5c8}.ho{background:#fff3d6;border-left:4px solid #d98c00}.b small{display:block;color:#5b6d6a}
@@ -19,7 +19,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const say = t => $("note").textContent = t || "";
 const fail = e => say("Problem: " + (e.code || e.message));
-let newName = "", me = null, chats = [], stopChats = null, stopMsgs = null, openId = null, view = "home", first = true, tab = "Groups", sub = "Reviews", stops = [], specialists = new Set();
+let asked = false, newName = "", me = null, chats = [], stopChats = null, stopMsgs = null, openId = null, view = "home", first = true, tab = "Groups", sub = "Reviews", stops = [], specialists = new Set();
 
 function screen(v, title, action, onAction) {
   view = v; say(); if (stopMsgs) stopMsgs(); stopMsgs = null; openId = null;
@@ -50,16 +50,60 @@ const KIND = {
   Jobs: { col: "jobs", add: "+ Post a job", title: "Position and place", text: "Details, deadline, how to apply", photo: false, check: "This vacancy is genuine and asks applicants for no fee." },
   ECG: { col: "ecgs", add: "+ Upload ECG", title: "Age group, sex, main complaint", text: "History, vitals and your question", photo: true, check: "I removed patient name, ID and date, and I have permission to share." }
 };
+const DISTRICTS = "Bagerhat,Bandarban,Barguna,Barishal,Bhola,Bogura,Brahmanbaria,Chandpur,Chapai Nawabganj,Chattogram,Chuadanga,Cox's Bazar,Cumilla,Dhaka,Dinajpur,Faridpur,Feni,Gaibandha,Gazipur,Gopalganj,Habiganj,Jamalpur,Jashore,Jhalokathi,Jhenaidah,Joypurhat,Khagrachhari,Khulna,Kishoreganj,Kurigram,Kushtia,Lakshmipur,Lalmonirhat,Madaripur,Magura,Manikganj,Meherpur,Moulvibazar,Munshiganj,Mymensingh,Naogaon,Narail,Narayanganj,Narsingdi,Natore,Netrokona,Nilphamari,Noakhali,Pabna,Panchagarh,Patuakhali,Pirojpur,Rajbari,Rajshahi,Rangamati,Rangpur,Satkhira,Shariatpur,Sherpur,Sirajganj,Sunamganj,Sylhet,Tangail,Thakurgaon".split(",");
+const DEPTS = ["Whole hospital", "Medicine", "Surgery", "Gynae and Obs", "Paediatrics", "Orthopaedics", "Cardiology", "Emergency", "ICU", "Anaesthesia", "ENT", "Ophthalmology", "Psychiatry", "Skin", "Other"];
+let hospitals = [{ district: "Dhaka", name: "Enam Medical College & Hospital" }];
+const options = (sel, first, items) => { sel.replaceChildren(el("option", { value: "", textContent: first }), ...items.map(x => el("option", { value: x, textContent: x }))); };
+function picker(canAdd, onChange) {
+  const district = el("select", { required: canAdd }), hospital = el("select", { required: canAdd }), dept = el("select", { required: canAdd });
+  options(district, canAdd ? "District" : "All districts", DISTRICTS);
+  options(dept, canAdd ? "Department" : "All departments", DEPTS);
+  const fill = chosen => {
+    const names = [...new Set(hospitals.filter(h => !district.value || h.district === district.value).map(h => h.name))].sort();
+    options(hospital, canAdd ? "Hospital" : "All hospitals", names);
+    if (canAdd) hospital.append(el("option", { value: "+", textContent: "➕ Add new hospital" }));
+    hospital.value = chosen || "";
+  };
+  const changed = () => onChange?.({ district: district.value, hospital: hospital.value, department: dept.value });
+  district.onchange = () => { fill(); changed(); };
+  dept.onchange = changed;
+  hospital.onchange = async () => {
+    if (hospital.value !== "+") return changed();
+    hospital.value = "";
+    if (!district.value) return say("Choose a district first.");
+    const name = (prompt("Full hospital name") || "").trim().replace(/\s+/g, " ").replaceAll("/", "-").slice(0, 100);
+    if (!name) return;
+    const same = hospitals.find(h => h.district === district.value && h.name.toLowerCase() === name.toLowerCase());
+    try {
+      if (!same) { await setDoc(doc(db, "hospitals", district.value + "__" + name.toLowerCase()), { district: district.value, name, uid: me.uid }); hospitals.push({ district: district.value, name }); }
+      fill(same ? same.name : name); say();
+    } catch (e) { fail(e); }
+  };
+  fill();
+  const load = () => getDocs(collection(db, "hospitals")).then(q => { q.docs.forEach(d => { const h = d.data(); if (!hospitals.some(x => x.name === h.name && x.district === h.district)) hospitals.push(h); }); fill(hospital.value); }, fail);
+  load();
+  return { nodes: [district, hospital, dept], value: () => ({ district: district.value, hospital: hospital.value, department: dept.value }) };
+}
+async function direct(uid, name) {
+  const members = [me.uid, uid].sort(), id = members.join("_"), ref = doc(db, "chats", id);
+  try {
+    if (!(await getDoc(ref)).exists()) await setDoc(ref, { group: false, name: "", admin: me.uid, members, names: { [me.uid]: me.name, [uid]: name }, last: "", lastBy: me.uid, updatedAt: serverTimestamp() });
+    openChat(id);
+  } catch (e) { fail(e); }
+}
 function explore() {
   $("body").append(el("div", { className: "tabs" }, ...Object.keys(KIND).map(k => el("button", { textContent: k === "ECG" ? "ECG Corner" : k, className: k === sub ? "on" : "", onclick: () => { sub = k; home(); } }))));
   if (sub === "ECG") $("body").append(el("p", { className: "card", textContent: "Comments are advice, not diagnosis. For chest pain or an unstable patient, call your on-site senior now. Do not wait for replies." }));
   const k = KIND[sub], list = el("div");
   $("body").append(el("div", { className: "row" }, el("button", { textContent: k.add, onclick: () => compose(sub) })), list);
   const cards = new Map();
-  stops.push(onSnapshot(query(collection(db, k.col), orderBy("at", "desc"), limit(20)), snap => {
+  let want = {};
+  const show = c => c.hidden = !["district", "hospital", "department"].every(x => !want[x] || c.dataset[x] === want[x]);
+  if (sub === "Reviews") list.before(el("div", { className: "pad" }, ...picker(false, v => { want = v; cards.forEach(show); }).nodes));
+  stops.push(onSnapshot(query(collection(db, k.col), orderBy("at", "desc"), limit(100)), snap => {
     snap.docChanges().forEach(ch => {
       if (ch.type === "removed") { cards.get(ch.doc.id)?.remove(); cards.delete(ch.doc.id); }
-      else if (!cards.has(ch.doc.id)) { const c = card(k.col, ch.doc.id, ch.doc.data()); cards.set(ch.doc.id, c); list.insertBefore(c, list.children[ch.newIndex] || null); }
+      else if (!cards.has(ch.doc.id)) { const c = card(k.col, ch.doc.id, ch.doc.data()); const p = ch.doc.data(); Object.assign(c.dataset, { district: p.district || "", hospital: p.hospital || "", department: p.department || "" }); show(c); cards.set(ch.doc.id, c); list.insertBefore(c, list.children[ch.newIndex] || null); }
     });
   }, fail));
 }
@@ -71,11 +115,14 @@ function compose(kind) {
   const file = el("input", { type: "file", accept: "image/*", required: kind === "ECG", hidden: !k.photo });
   const ok = el("input", { type: "checkbox", required: true }); ok.style.width = "auto";
   const send = el("button", { textContent: "Post" });
-  const f = el("form", { className: "pad" }, title, text, file, el("label", {}, ok, " " + k.check), el("br"), send);
+  const where_ = kind === "Reviews" ? picker(true) : null;
+  if (where_) { title.hidden = true; title.required = false; }
+  const f = el("form", { className: "pad" }, ...(where_ ? where_.nodes : []), title, text, file, el("label", {}, ok, " " + k.check), el("br"), send);
   f.onsubmit = async e => {
     e.preventDefault(); send.disabled = true; say("Posting…");
     try {
       const data = { title: title.value.trim(), text: text.value.trim(), photo: k.photo && file.files[0] ? await shrink(file.files[0]) : "", at: serverTimestamp() };
+      if (where_) { const w = where_.value(); Object.assign(data, w, { title: w.hospital + " · " + w.department }); data.title = data.title.slice(0, 120); }
       const ref = doc(collection(db, k.col));
       if (kind === "Reviews") {
         const batch = writeBatch(db); batch.set(ref, data); batch.set(doc(db, "reviewOwners", ref.id), { uid: me.uid }); await batch.commit();
@@ -99,7 +146,7 @@ async function shrink(file) {
 }
 function card(col, id, p) {
   const comments = el("div"), box = el("div", { className: "card" }, el("b", { textContent: p.title }),
-    el("small", { textContent: p.name || "Anonymous" }), el("div", { textContent: p.text }));
+    col === "jobs" && p.uid !== me.uid ? el("button", { className: "sm", textContent: "💬 " + p.name, onclick: () => direct(p.uid, p.name) }) : el("small", { textContent: p.name || "Anonymous" }), el("div", { textContent: p.text }));
   if (p.photo && p.photo.startsWith("data:image/jpeg;base64,")) box.append(el("img", { src: p.photo, alt: p.title }));
   const report = path => async () => { try { await addDoc(collection(db, "reports"), { path, uid: me.uid, at: serverTimestamp() }); say("Reported. Thank you."); } catch (err) { fail(err); } };
   let opened = false;
@@ -149,16 +196,63 @@ function form(group) {
   };
   $("body").append(f);
 }
-function openChat(id) {
+function manage(id) {
   const c = chats.find(x => x.id === id);
-  if (!c) return setTimeout(() => openChat(id), 300);
-  const canAdd = c.group && c.admin === me.uid;
-  screen("chat", chatName(c), canAdd ? "+ Add" : "", async () => {
+  screen("manage", "Manage " + c.name);
+  const list = el("div");
+  const share = el("button", { textContent: "🔗 Share invite link", onclick: async () => {
+    try {
+      const code = crypto.randomUUID();
+      await setDoc(doc(db, "invites", code), { chatId: id, group: c.name, by: me.uid });
+      const url = location.origin + location.pathname + "?join=" + code;
+      const box = el("input", { value: url, readOnly: true });
+      const send = el("button", { textContent: navigator.share ? "Send link" : "Copy link", onclick: () => navigator.share ? navigator.share({ text: "Join " + c.name + " on Intern Hub", url }).catch(() => {}) : navigator.clipboard.writeText(url).then(() => say("Copied"), fail) });
+      share.after(box, send);
+    } catch (e) { fail(e); }
+  } });
+  const add = el("button", { textContent: "+ Add by email", onclick: async () => {
     const email = prompt("Gmail address to add");
     if (!email) return;
     try { const p = await find(email); await updateDoc(doc(db, "chats", id), { members: arrayUnion(p.uid), ["names." + p.uid]: p.name }); say(p.name + " added"); }
     catch (err) { fail(err); }
-  });
+  } });
+  $("body").append(el("div", { className: "pad" }, share, el("br"), add, el("h3", { textContent: "Join requests" }), list));
+  stops.push(onSnapshot(collection(db, "chats", id, "requests"), q => {
+    list.replaceChildren(...q.docs.map(d => {
+      const p = d.data();
+      return el("div", { className: "card" }, el("b", { textContent: p.name }), el("small", { textContent: p.email }),
+        el("button", { className: "sm", textContent: "Approve", onclick: async () => {
+          try { await updateDoc(doc(db, "chats", id), { members: arrayUnion(d.id), ["names." + d.id]: p.name }); await deleteDoc(d.ref); say(p.name + " added"); } catch (e) { fail(e); }
+        } }),
+        el("button", { className: "sm", textContent: "Reject", onclick: () => deleteDoc(d.ref).catch(fail) }));
+    }));
+    if (!q.size) list.append(el("p", { textContent: "None" }));
+  }, fail));
+}
+const joinCode = () => { try { return new URLSearchParams(location.search).get("join") || sessionStorage.getItem("join") || localStorage.getItem("join"); } catch { return null; } };
+const clearJoin = () => { try { localStorage.removeItem("join"); sessionStorage.removeItem("join"); history.replaceState(null, "", location.pathname); } catch {} };
+try { const j = new URLSearchParams(location.search).get("join"); if (j) localStorage.setItem("join", j); } catch {}
+async function join(code) {
+  try {
+    const s = await getDoc(doc(db, "invites", code));
+    if (!s.exists()) { clearJoin(); return say("This invite link is not valid."); }
+    const inv = s.data();
+    if (chats.some(c => c.id === inv.chatId)) { clearJoin(); return openChat(inv.chatId); }
+    screen("join", "Join group");
+    const btn = el("button", { textContent: "Ask to join", onclick: async () => {
+      btn.disabled = true;
+      try { await setDoc(doc(db, "chats", inv.chatId, "requests", me.uid), { name: me.name, email: me.email, code, at: serverTimestamp() }); clearJoin(); say("Request sent. The group appears after the admin approves."); }
+      catch (e) { btn.disabled = false; fail(e); }
+    } });
+    $("body").append(el("div", { className: "pad" }, el("h3", { textContent: inv.group }), el("p", { textContent: "The admin will see your name and email." }), btn));
+  } catch (e) { fail(e); }
+}
+function openChat(id) {
+  const c = chats.find(x => x.id === id);
+  if (!c) return setTimeout(() => openChat(id), 300);
+  const admin = c.group && c.admin === me.uid;
+  screen("chat", chatName(c), admin ? "Manage" : "", () => manage(id));
+  if (admin) stops.push(onSnapshot(collection(db, "chats", id, "requests"), q => { if (view === "chat") $("act").textContent = q.size ? "Manage (" + q.size + ")" : "Manage"; }, fail));
   openId = id;
   const input = el("input", { placeholder: "Message (no patient names)", maxLength: 1000, autocomplete: "off" });
   let handover = false;
@@ -184,7 +278,7 @@ function openChat(id) {
 $("back").onclick = home;
 
 onAuthStateChanged(auth, async user => {
-  if (stopChats) stopChats(); stopChats = null; chats = []; first = true; $("pop").hidden = true;
+  if (stopChats) stopChats(); stopChats = null; chats = []; first = true; asked = false; $("pop").hidden = true;
   if (!user) { me = null; return login(); }
   if (!user.emailVerified) return verify(user);
   enter(user);
@@ -213,7 +307,7 @@ function verify(user) {
 async function enter(user) {
   try {
     const ref = doc(db, "users", user.uid), old = (await getDoc(ref)).data();
-    me = { uid: user.uid, name: old?.name || user.displayName || newName || "Intern" };
+    me = { uid: user.uid, email: user.email, name: old?.name || user.displayName || newName || "Intern" };
     await setDoc(ref, { name: me.name }, { merge: true });
     await setDoc(doc(db, "usersByEmail", user.email.toLowerCase()), { uid: me.uid, name: me.name });
   } catch (err) { return fail(err); }
@@ -229,6 +323,7 @@ async function enter(user) {
     first = false;
     chats = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (b.updatedAt?.seconds ?? 9e9) - (a.updatedAt?.seconds ?? 9e9));
     drawList();
+    if (!asked && joinCode()) { asked = true; join(joinCode()); }
   }, fail);
 }
 $("pop").onclick = () => $("pop").hidden = true;
